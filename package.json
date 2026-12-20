@@ -1,0 +1,33 @@
+{
+  "name": "api-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.14.0",
+    "npm": "10.9.2"
+  },
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "fmt": "prettier --write .",
+    "fmt-check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test-integration": "vitest run --config vitest.integration.config.ts",
+    "scan": "npm audit --audit-level=high && gitleaks dir . --no-banner",
+    "check": "npm run fmt-check && npm run lint && npm run typecheck && npm test && npm run test-integration && npm run build && npm run scan",
+    "hooks": "git config core.hooksPath .githooks"
+  },
+  "devDependencies": {
+    "@types/node": "22.13.10",
+    "eslint": "9.39.5",
+    "prettier": "3.5.3",
+    "tsx": "4.19.3",
+    "typescript": "5.8.2",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

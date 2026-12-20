@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+npm run fmt-check
+npm run lint
+npm run typecheck
