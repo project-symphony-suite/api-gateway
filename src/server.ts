@@ -1,6 +1,9 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
+import { Redis } from 'ioredis';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const port = Number(process.env.PORT ?? '8080');
 if (!Number.isInteger(port) || port < 1 || port > 65535)
@@ -12,20 +15,61 @@ const identityUrl =
   process.env.IDENTITY_SERVICE_URL ?? 'http://identity-service:8080';
 const signingSecret = jwtSecret as string;
 
-export function buildServer(): FastifyInstance {
+export interface ServerOptions {
+  redisUrl?: string;
+  rateLimitMax?: number;
+  rateLimitTimeWindow?: number | string;
+  rateLimitNamespace?: string;
+}
+
+export async function buildServer(
+  options: ServerOptions = {},
+): Promise<FastifyInstance> {
+  const redisUrl = options.redisUrl ?? process.env.REDIS_URL;
+  const redis = redisUrl
+    ? new Redis(redisUrl, { connectTimeout: 1000, maxRetriesPerRequest: 1 })
+    : undefined;
+  const rateLimitMax = options.rateLimitMax ?? 60;
+  if (!Number.isInteger(rateLimitMax) || rateLimitMax < 1)
+    throw new Error('rateLimitMax must be a positive integer');
+
   const app = Fastify({
     logger: true,
     bodyLimit: 8192,
     requestIdHeader: 'x-request-id',
   });
+  redis?.on('error', (error: Error) => {
+    app.log.error({ err: error }, 'Redis rate-limit store unavailable');
+  });
+  app.addHook('onReady', async () => {
+    await redis?.ping();
+  });
+  app.addHook('onClose', async () => {
+    if (redis?.status === 'ready') await redis.quit();
+    else redis?.disconnect();
+  });
   app.addHook('onRequest', async (request, reply) => {
     reply.header('X-Request-ID', request.id);
   });
   app.register(jwt, { secret: signingSecret });
-  app.register(rateLimit, { max: 60, timeWindow: '1 minute' });
+  app.register(rateLimit, {
+    max: rateLimitMax,
+    timeWindow: options.rateLimitTimeWindow ?? '1 minute',
+    skipOnError: false,
+    ...(redis
+      ? {
+          redis,
+          nameSpace: options.rateLimitNamespace ?? 'ps:api-gateway:rate-limit:',
+        }
+      : {}),
+  });
+  await app.after();
 
   app.get('/health', async () => ({ status: 'ok' }));
-  app.get('/ready', async () => ({ status: 'ready' }));
+  app.get('/ready', async () => {
+    await redis?.ping();
+    return { status: 'ready' };
+  });
   app.get('/metrics', async (_request, reply) => {
     reply.type('text/plain; version=0.0.4').send('gateway_up 1\n');
   });
@@ -106,15 +150,20 @@ export function buildServer(): FastifyInstance {
   return app;
 }
 
-const app = buildServer();
-const shutdown = async (): Promise<void> => {
-  await app.close();
-  process.exit(0);
-};
-process.once('SIGTERM', () => {
-  void shutdown();
-});
-process.once('SIGINT', () => {
-  void shutdown();
-});
-await app.listen({ port, host: '0.0.0.0' });
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  const app = await buildServer();
+  const shutdown = async (): Promise<void> => {
+    await app.close();
+    process.exit(0);
+  };
+  process.once('SIGTERM', () => {
+    void shutdown();
+  });
+  process.once('SIGINT', () => {
+    void shutdown();
+  });
+  await app.listen({ port, host: '0.0.0.0' });
+}
