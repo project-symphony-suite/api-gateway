@@ -63,4 +63,14 @@ describe('API gateway HTTP integration', () => {
     expect(response.headers.get('x-request-id')).toBeTruthy();
     expect(await response.json()).toEqual({ status: 'ok' });
   });
+
+  it('rejects invalid auth input before proxying', async () => {
+    const response = await fetch(`${baseUrl}/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'not-an-email', password: 'short' }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_request' });
+  });
 });

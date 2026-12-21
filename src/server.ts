@@ -33,7 +33,27 @@ export function buildServer(): FastifyInstance {
   for (const path of ['/v1/auth/register', '/v1/auth/login']) {
     app.post(
       path,
-      { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+      {
+        config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+        schema: {
+          body: {
+            type: 'object',
+            additionalProperties: false,
+            required: path.endsWith('/register')
+              ? ['email', 'name', 'password']
+              : ['email', 'password'],
+            properties: {
+              email: { type: 'string', format: 'email', maxLength: 254 },
+              name: { type: 'string', minLength: 1, maxLength: 100 },
+              password: {
+                type: 'string',
+                minLength: path.endsWith('/register') ? 12 : 1,
+                maxLength: 128,
+              },
+            },
+          },
+        },
+      },
       async (request, reply) => {
         const response = await fetch(`${identityUrl}${path}`, {
           method: 'POST',
@@ -78,6 +98,8 @@ export function buildServer(): FastifyInstance {
       error.statusCode === 429
     )
       return reply.code(429).send({ error: 'rate_limit_exceeded' });
+    if (error instanceof Error && 'validation' in error)
+      return reply.code(400).send({ error: 'invalid_request' });
     app.log.error({ err: error }, 'request failed');
     return reply.code(502).send({ error: 'upstream_unavailable' });
   });
