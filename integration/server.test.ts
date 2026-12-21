@@ -42,7 +42,11 @@ describe('API gateway HTTP integration', () => {
       process.execPath,
       ['--import', 'tsx', 'src/server.ts'],
       {
-        env: { ...process.env, PORT: String(port) },
+        env: {
+          ...process.env,
+          PORT: String(port),
+          JWT_SECRET: 'local-test-signing-key-with-32-chars-minimum',
+        },
         stdio: 'ignore',
       },
     );

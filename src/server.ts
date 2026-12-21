@@ -1,43 +1,98 @@
-import {
-  createServer,
-  type IncomingMessage,
-  type ServerResponse,
-} from 'node:http';
-import { randomUUID } from 'node:crypto';
+import Fastify, { type FastifyInstance } from 'fastify';
+import jwt from '@fastify/jwt';
+import rateLimit from '@fastify/rate-limit';
 
 const port = Number(process.env.PORT ?? '8080');
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error('PORT must be 1..65535');
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret || jwtSecret.length < 32)
+  throw new Error('JWT_SECRET must contain at least 32 characters');
+const identityUrl =
+  process.env.IDENTITY_SERVICE_URL ?? 'http://identity-service:8080';
+const signingSecret = jwtSecret as string;
 
-const server = createServer(
-  (request: IncomingMessage, response: ServerResponse) => {
-    const requestId = randomUUID();
-    const path = new URL(
-      request.url ?? '/',
-      `http://${request.headers.host ?? 'localhost'}`,
-    ).pathname;
-    response.setHeader('X-Request-ID', requestId);
-    response.setHeader('Content-Type', 'application/json; charset=utf-8');
-    const result =
-      path === '/health'
-        ? { status: 'ok' }
-        : path === '/ready'
-          ? { status: 'ready' }
-          : undefined;
-    const status = result ? 200 : path === '/metrics' ? 200 : 404;
-    response.statusCode = status;
-    if (path === '/metrics') {
-      response.setHeader('Content-Type', 'text/plain; version=0.0.4');
-      response.end('gateway_up 1\n');
-    } else
-      response.end(
-        JSON.stringify(result ?? { error: 'not_found', request_id: requestId }),
-      );
-    process.stdout.write(
-      `${JSON.stringify({ level: 'info', request_id: requestId, method: request.method, path, status })}\n`,
+export function buildServer(): FastifyInstance {
+  const app = Fastify({
+    logger: true,
+    bodyLimit: 8192,
+    requestIdHeader: 'x-request-id',
+  });
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('X-Request-ID', request.id);
+  });
+  app.register(jwt, { secret: signingSecret });
+  app.register(rateLimit, { max: 60, timeWindow: '1 minute' });
+
+  app.get('/health', async () => ({ status: 'ok' }));
+  app.get('/ready', async () => ({ status: 'ready' }));
+  app.get('/metrics', async (_request, reply) => {
+    reply.type('text/plain; version=0.0.4').send('gateway_up 1\n');
+  });
+
+  for (const path of ['/v1/auth/register', '/v1/auth/login']) {
+    app.post(
+      path,
+      { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+      async (request, reply) => {
+        const response = await fetch(`${identityUrl}${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(request.body),
+          signal: AbortSignal.timeout(3000),
+        });
+        const body: unknown = await response.json();
+        return reply.code(response.status).send(body);
+      },
     );
-  },
-);
+  }
 
-server.listen(port, '0.0.0.0');
-process.on('SIGTERM', () => server.close(() => process.exit(0)));
+  app.get(
+    '/v1/users/me',
+    {
+      preHandler: async (request, reply) => {
+        try {
+          await request.jwtVerify();
+        } catch {
+          return reply.code(401).send({ error: 'unauthorized' });
+        }
+      },
+    },
+    async (request, reply) => {
+      const authorization = request.headers.authorization;
+      if (!authorization)
+        return reply.code(401).send({ error: 'unauthorized' });
+      const response = await fetch(`${identityUrl}/v1/users/me`, {
+        headers: { authorization },
+        signal: AbortSignal.timeout(3000),
+      });
+      const body: unknown = await response.json();
+      return reply.code(response.status).send(body);
+    },
+  );
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (
+      error instanceof Error &&
+      'statusCode' in error &&
+      error.statusCode === 429
+    )
+      return reply.code(429).send({ error: 'rate_limit_exceeded' });
+    app.log.error({ err: error }, 'request failed');
+    return reply.code(502).send({ error: 'upstream_unavailable' });
+  });
+  return app;
+}
+
+const app = buildServer();
+const shutdown = async (): Promise<void> => {
+  await app.close();
+  process.exit(0);
+};
+process.once('SIGTERM', () => {
+  void shutdown();
+});
+process.once('SIGINT', () => {
+  void shutdown();
+});
+await app.listen({ port, host: '0.0.0.0' });

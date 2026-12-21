@@ -29,5 +29,10 @@
     "typescript": "5.8.2",
     "typescript-eslint": "8.76.0",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@fastify/jwt": "^10.2.9",
+    "@fastify/rate-limit": "^11.3.0",
+    "fastify": "^5.12.10"
   }
 }

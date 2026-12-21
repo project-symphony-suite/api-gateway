@@ -1,5 +1,9 @@
 # API Gateway
 
+Fastify gateway with bounded request bodies, JWT verification, in-memory request rate limits, and explicit Identity Service routes. The rate limiter is process-local in Phase 3; Redis-backed shared limits are Phase 4 work. Configure `JWT_SECRET` to the same key used by Identity Service and set `IDENTITY_SERVICE_URL` for local topology.
+
+Routes: `GET /health`, `GET /ready`, `GET /metrics`, `POST /v1/auth/register`, `POST /v1/auth/login`, and authenticated `GET /v1/users/me`. Auth routes proxy only to the configured identity upstream; upstream calls time out after three seconds.
+
 Minimal TypeScript/Node.js gateway scaffold. Routing, authentication, rate limiting, and upstream integrations remain future work; this scaffold does not proxy business traffic.
 
 ## Requirements and setup

@@ -9,6 +9,7 @@
     "strictFunctionTypes": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
+    "skipLibCheck": true,
     "noEmitOnError": true,
     "outDir": "dist",
     "rootDir": "src",
