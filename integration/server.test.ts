@@ -47,7 +47,12 @@ describe('API gateway HTTP integration', () => {
         response.end(
           JSON.stringify({ access_token: 'test-token', token_type: 'Bearer' }),
         );
-      else if (request.url === '/v1/users/me')
+      else if (request.url === '/v1/auth/refresh')
+        response.end(JSON.stringify({ access_token: 'rotated-token' }));
+      else if (request.url === '/v1/auth/logout') {
+        response.statusCode = 204;
+        response.end();
+      } else if (request.url === '/v1/users/me')
         response.end(
           JSON.stringify({ id: 'user-1', email: 'user@example.test' }),
         );
@@ -101,6 +106,24 @@ describe('API gateway HTTP integration', () => {
     });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: 'invalid_request' });
+  });
+
+  it('proxies refresh and logout with bounded token input', async () => {
+    const options = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refresh_token: 'x'.repeat(43) }),
+    };
+    const refreshed = await fetch(`${baseUrl}/v1/auth/refresh`, options);
+    expect(refreshed.status).toBe(200);
+    expect(await refreshed.json()).toEqual({ access_token: 'rotated-token' });
+    const loggedOut = await fetch(`${baseUrl}/v1/auth/logout`, options);
+    expect(loggedOut.status).toBe(204);
+    const invalid = await fetch(`${baseUrl}/v1/auth/refresh`, {
+      ...options,
+      body: JSON.stringify({ refresh_token: 'short' }),
+    });
+    expect(invalid.status).toBe(400);
   });
 
   it('proxies login and verifies then forwards a profile token', async () => {

@@ -2,7 +2,7 @@
 
 Fastify gateway with bounded request bodies, JWT verification, rate limits, and explicit Identity Service routes. When `REDIS_URL` is configured, rate limits are shared through Redis under `ps:api-gateway:rate-limit:`; Redis errors fail closed for requests and `/ready` checks Redis connectivity. Without `REDIS_URL`, the in-memory limiter is for isolated development and tests. Configure `JWT_SECRET` to the same key used by Identity Service and set `IDENTITY_SERVICE_URL` for local topology.
 
-Routes: `GET /health`, `GET /ready`, `GET /metrics`, `POST /v1/auth/register`, `POST /v1/auth/login`, and authenticated `GET /v1/users/me`. Auth routes proxy only to the configured identity upstream; upstream calls time out after three seconds.
+Routes: `GET /health`, `GET /ready`, `GET /metrics`, `POST /v1/auth/register`, `POST /v1/auth/login`, `POST /v1/auth/refresh`, `POST /v1/auth/logout`, and authenticated `GET /v1/users/me`. Auth routes proxy only to the configured identity upstream; upstream calls time out after three seconds.
 
 ## Requirements and setup
 

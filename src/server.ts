@@ -74,28 +74,47 @@ export async function buildServer(
     reply.type('text/plain; version=0.0.4').send('gateway_up 1\n');
   });
 
-  for (const path of ['/v1/auth/register', '/v1/auth/login']) {
+  for (const path of [
+    '/v1/auth/register',
+    '/v1/auth/login',
+    '/v1/auth/refresh',
+    '/v1/auth/logout',
+  ]) {
+    const tokenRoute = path.endsWith('/refresh') || path.endsWith('/logout');
     app.post(
       path,
       {
         config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
         schema: {
-          body: {
-            type: 'object',
-            additionalProperties: false,
-            required: path.endsWith('/register')
-              ? ['email', 'name', 'password']
-              : ['email', 'password'],
-            properties: {
-              email: { type: 'string', format: 'email', maxLength: 254 },
-              name: { type: 'string', minLength: 1, maxLength: 100 },
-              password: {
-                type: 'string',
-                minLength: path.endsWith('/register') ? 12 : 1,
-                maxLength: 128,
+          body: tokenRoute
+            ? {
+                type: 'object',
+                additionalProperties: false,
+                required: ['refresh_token'],
+                properties: {
+                  refresh_token: {
+                    type: 'string',
+                    minLength: 43,
+                    maxLength: 43,
+                  },
+                },
+              }
+            : {
+                type: 'object',
+                additionalProperties: false,
+                required: path.endsWith('/register')
+                  ? ['email', 'name', 'password']
+                  : ['email', 'password'],
+                properties: {
+                  email: { type: 'string', format: 'email', maxLength: 254 },
+                  name: { type: 'string', minLength: 1, maxLength: 100 },
+                  password: {
+                    type: 'string',
+                    minLength: path.endsWith('/register') ? 12 : 1,
+                    maxLength: 128,
+                  },
+                },
               },
-            },
-          },
         },
       },
       async (request, reply) => {
@@ -105,6 +124,7 @@ export async function buildServer(
           body: JSON.stringify(request.body),
           signal: AbortSignal.timeout(3000),
         });
+        if (response.status === 204) return reply.code(204).send();
         const body: unknown = await response.json();
         return reply.code(response.status).send(body);
       },
