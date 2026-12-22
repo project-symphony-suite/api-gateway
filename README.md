@@ -19,3 +19,7 @@ Run with `npm run dev` or `npm start` after building. `GET /health`, `/ready`, a
 ## Container
 
 Build with `docker build -t api-gateway:local .`; run with `docker run --rm -p 8080:8080 api-gateway:local`.
+
+## Pull request checks
+
+GitHub runs `Required quality` on pull requests and merge groups using `npm run check` with disposable service containers. Locally, run the same checks with the dependencies above, then run `bash scripts/scan-image.sh` with Docker running. Docker pulls Trivy 0.69.3 automatically. A high or critical image vulnerability or a scan failure blocks this check. Fix the underlying issue and rerun the checks before merging.
