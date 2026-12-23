@@ -36,6 +36,7 @@ jobs:
         with:
           node-version: '22.14.0'
       - run: npm ci
-      - run: npm run check
+      - name: Strict analysis, coverage, integration tests and scans
+        run: npm run check
       - name: Build and scan production image
         run: bash scripts/scan-image.sh

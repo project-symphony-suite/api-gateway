@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 
 process.env.JWT_SECRET ??= 'integration-test-secret-with-at-least-32-bytes';
 
-const { buildServer } = await import('../src/server.ts');
+const { buildServer } = await import('../src/server.js');
 const servers: FastifyInstance[] = [];
 
 afterEach(async () => {
