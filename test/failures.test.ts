@@ -100,3 +100,28 @@ it('relays valid login JSON and preserves the upstream status', async () => {
     await app.close();
   }
 });
+
+it('keeps client errors distinct from upstream failures', async () => {
+  const app = await buildServer();
+  const upstream = vi.fn();
+  vi.stubGlobal('fetch', upstream);
+  try {
+    for (const [type, payload, status] of [
+      ['application/json', '{', 400],
+      ['application/json', 'x'.repeat(8193), 413],
+      ['application/xml', '<login/>', 415],
+    ] as const) {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/login',
+        headers: { 'content-type': type },
+        payload,
+      });
+      expect(result.statusCode).toBe(status);
+      expect(result.json<unknown>()).toEqual({ error: 'invalid_request' });
+    }
+    expect(upstream).not.toHaveBeenCalled();
+  } finally {
+    await app.close();
+  }
+});

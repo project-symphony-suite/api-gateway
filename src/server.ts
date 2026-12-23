@@ -162,6 +162,11 @@ export async function buildServer(
       error.statusCode === 429
     )
       return reply.code(429).send({ error: 'rate_limit_exceeded' });
+    if (error instanceof Error && 'statusCode' in error) {
+      const status = error.statusCode;
+      if (status === 400 || status === 413 || status === 415)
+        return reply.code(status).send({ error: 'invalid_request' });
+    }
     if (error instanceof Error && 'validation' in error)
       return reply.code(400).send({ error: 'invalid_request' });
     app.log.error({ err: error }, 'request failed');
