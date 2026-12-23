@@ -13,7 +13,7 @@ if (!jwtSecret || jwtSecret.length < 32)
   throw new Error('JWT_SECRET must contain at least 32 characters');
 const identityUrl =
   process.env.IDENTITY_SERVICE_URL ?? 'http://identity-service:8080';
-const signingSecret = jwtSecret as string;
+const signingSecret = jwtSecret;
 
 export interface ServerOptions {
   redisUrl?: string;
@@ -25,14 +25,14 @@ export interface ServerOptions {
 export async function buildServer(
   options: ServerOptions = {},
 ): Promise<FastifyInstance> {
-  const redisUrl = options.redisUrl ?? process.env.REDIS_URL;
-  const redis = redisUrl
-    ? new Redis(redisUrl, { connectTimeout: 1000, maxRetriesPerRequest: 1 })
-    : undefined;
   const rateLimitMax = options.rateLimitMax ?? 60;
   if (!Number.isInteger(rateLimitMax) || rateLimitMax < 1)
     throw new Error('rateLimitMax must be a positive integer');
 
+  const redisUrl = options.redisUrl ?? process.env.REDIS_URL;
+  const redis = redisUrl
+    ? new Redis(redisUrl, { connectTimeout: 1000, maxRetriesPerRequest: 1 })
+    : undefined;
   const app = Fastify({
     logger: true,
     bodyLimit: 8192,
@@ -65,7 +65,7 @@ export async function buildServer(
   });
   await app.after();
 
-  app.get('/health', async () => ({ status: 'ok' }));
+  app.get('/health', () => Promise.resolve({ status: 'ok' }));
   app.get('/ready', async () => {
     await redis?.ping();
     return { status: 'ready' };
@@ -175,15 +175,13 @@ if (
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
   const app = await buildServer();
-  const shutdown = async (): Promise<void> => {
-    await app.close();
-    process.exit(0);
+  const shutdown = () => {
+    app.close().catch((err: unknown) => {
+      app.log.error({ err }, 'shutdown failed');
+      process.exitCode = 1;
+    });
   };
-  process.once('SIGTERM', () => {
-    void shutdown();
-  });
-  process.once('SIGINT', () => {
-    void shutdown();
-  });
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
   await app.listen({ port, host: '0.0.0.0' });
 }
