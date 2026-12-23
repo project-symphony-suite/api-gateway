@@ -175,13 +175,15 @@ if (
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
   const app = await buildServer();
-  const shutdown = () => {
-    app.close().catch((err: unknown) => {
-      app.log.error({ err }, 'shutdown failed');
-      process.exitCode = 1;
-    });
-  };
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
   await app.listen({ port, host: '0.0.0.0' });
+  await new Promise<void>((resolveSignal) => {
+    process.once('SIGTERM', resolveSignal);
+    process.once('SIGINT', resolveSignal);
+  });
+  try {
+    await app.close();
+  } catch (err) {
+    app.log.error({ err }, 'shutdown failed');
+    process.exitCode = 1;
+  }
 }

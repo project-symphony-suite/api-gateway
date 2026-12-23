@@ -13,6 +13,21 @@ export default tseslint.config(
       },
     },
     rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.type='MemberExpression'][callee.property.name=/^(then|catch|finally)$/]",
+          message:
+            'Use async/await with try/catch/finally instead of promise chains.',
+        },
+        {
+          selector:
+            "CallExpression[callee.type='MemberExpression'][callee.property.value=/^(then|catch|finally)$/]",
+          message:
+            'Use async/await with try/catch/finally instead of promise chains.',
+        },
+      ],
       '@typescript-eslint/no-floating-promises': [
         'error',
         { ignoreVoid: false },
