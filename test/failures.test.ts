@@ -125,3 +125,59 @@ it('keeps client errors distinct from upstream failures', async () => {
     await app.close();
   }
 });
+
+it('enforces the Identity registration policy before forwarding', async () => {
+  const app = await buildServer();
+  const upstream = vi.fn(() => Response.json({}, { status: 201 }));
+  vi.stubGlobal('fetch', upstream);
+  let client = 0;
+  async function check(
+    email: string,
+    name: string,
+    password: string,
+    valid: boolean,
+  ) {
+    upstream.mockClear();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/register',
+      remoteAddress: '192.0.2.' + String(++client),
+      payload: { email, name, password },
+    });
+    expect(res.statusCode).toBe(valid ? 201 : 400);
+    expect(upstream).toHaveBeenCalledTimes(valid ? 1 : 0);
+  }
+  try {
+    const email = ' A.b+tag@Sub-1.Example.test ';
+    const password = 'abcdefghijkl';
+    const max = 'a'.repeat(64) + '@' + 'b.'.repeat(93) + 'com';
+    await check(max, 'A', password, true);
+    for (const bad of [
+      '@',
+      'a@@b',
+      'a@b',
+      '.a@x.test',
+      'a..b@x.test',
+      'a@-x.test',
+      'a@x-.test',
+      'a@x..test',
+      'é@x.test',
+      'A <a@x.test>',
+      'a'.repeat(65) + '@x.test',
+      'a@' + 'x'.repeat(64) + '.test',
+      max + 'x',
+    ]) {
+      await check(bad, 'A', password, false);
+    }
+    await check(email, '  ', password, false);
+    for (const char of ['a', 'é', '😀']) {
+      await check(email, ' ' + char.repeat(100) + ' ', char.repeat(12), true);
+      await check(email, char, char.repeat(128), true);
+      await check(email, char.repeat(101), password, false);
+      await check(email, char, char.repeat(11), false);
+      await check(email, char, char.repeat(129), false);
+    }
+  } finally {
+    await app.close();
+  }
+});

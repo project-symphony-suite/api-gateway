@@ -32,3 +32,17 @@ check source, tests and Vitest configs, including unsafe operations and
 unhandled promises. Use `async` and `await` with `try/catch/finally` in place of promise chains. `npm run test:quality` runs unit and integration tests
 together with strict rejection handling. V8 coverage must reach 80% of lines
 and 75% of branches across all source files.
+
+## Registration policy
+
+Gateway and Identity trim surrounding Unicode whitespace from names and email
+addresses. Names must contain 1–100 Unicode code points after trimming.
+Passwords use 12–128 code points and are never trimmed or normalized. Login
+retains support for existing shorter passwords.
+
+Registration accepts ASCII dot-atom mailboxes with a dotted DNS domain.
+The local part allows letters, digits and standard atom punctuation, with
+single dots between atoms. It is limited to 64 characters. Each domain label
+allows 1–63 letters, digits or interior hyphens. The full address is limited
+to 254 characters. Identity lowercases the entire validated address for storage.
+Quoted addresses, display names and internationalized mailbox text are unsupported.
