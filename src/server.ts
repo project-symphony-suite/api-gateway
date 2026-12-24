@@ -5,6 +5,20 @@ import { Redis } from 'ioredis';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+const mailboxPattern =
+  "^[A-Za-z0-9!#$%&'*+/=?^_{|}~`-]+([.][A-Za-z0-9!#$%&'*+/=?^_{|}~`-]+)*@[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?([.][A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$";
+
+function normalizeRegistration(body: unknown): void {
+  if (!body || typeof body !== 'object') return;
+  // Match Go strings.TrimSpace, including U+0085 and excluding U+FEFF.
+  const trim = (value: string) =>
+    value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+  if ('name' in body && typeof body.name === 'string')
+    body.name = trim(body.name);
+  if ('email' in body && typeof body.email === 'string')
+    body.email = trim(body.email);
+}
+
 const port = Number(process.env.PORT ?? '8080');
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error('PORT must be 1..65535');
@@ -80,10 +94,15 @@ export async function buildServer(
     '/v1/auth/refresh',
     '/v1/auth/logout',
   ]) {
+    const registration = path.endsWith('/register');
     const tokenRoute = path.endsWith('/refresh') || path.endsWith('/logout');
     app.post(
       path,
       {
+        preValidation: (request, _reply, done) => {
+          if (registration) normalizeRegistration(request.body);
+          done();
+        },
         config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
         schema: {
           body: tokenRoute
@@ -102,15 +121,22 @@ export async function buildServer(
             : {
                 type: 'object',
                 additionalProperties: false,
-                required: path.endsWith('/register')
+                required: registration
                   ? ['email', 'name', 'password']
                   : ['email', 'password'],
                 properties: {
-                  email: { type: 'string', format: 'email', maxLength: 254 },
+                  email: registration
+                    ? {
+                        type: 'string',
+                        maxLength: 254,
+                        pattern: mailboxPattern,
+                        allOf: [{ pattern: '^[^@]{1,64}@' }],
+                      }
+                    : { type: 'string', format: 'email', maxLength: 254 },
                   name: { type: 'string', minLength: 1, maxLength: 100 },
                   password: {
                     type: 'string',
-                    minLength: path.endsWith('/register') ? 12 : 1,
+                    minLength: registration ? 12 : 1,
                     maxLength: 128,
                   },
                 },
