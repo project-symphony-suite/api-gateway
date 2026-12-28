@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { jwks, bearer } from '../test/tokens.js';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -80,7 +80,7 @@ describe('API gateway HTTP integration', () => {
         env: {
           ...process.env,
           PORT: String(port),
-          JWT_SECRET: 'local-test-signing-key-with-32-chars-minimum',
+          JWT_JWKS: jwks,
           IDENTITY_SERVICE_URL: `http://127.0.0.1:${String(identityAddress.port)}`,
         },
         stdio: 'ignore',
@@ -139,25 +139,7 @@ describe('API gateway HTTP integration', () => {
       }),
     });
     expect(login.status).toBe(200);
-    const now = Math.floor(Date.now() / 1000);
-    const header = Buffer.from(
-      JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
-    ).toString('base64url');
-    const claims = Buffer.from(
-      JSON.stringify({
-        sub: 'user-1',
-        iat: now,
-        exp: now + 60,
-        iss: 'identity-service',
-      }),
-    ).toString('base64url');
-    const signature = createHmac(
-      'sha256',
-      'local-test-signing-key-with-32-chars-minimum',
-    )
-      .update(`${header}.${claims}`)
-      .digest('base64url');
-    const authorization = `Bearer ${header}.${claims}.${signature}`;
+    const authorization = bearer();
     const profile = await fetch(`${baseUrl}/v1/users/me`, {
       headers: { authorization },
     });

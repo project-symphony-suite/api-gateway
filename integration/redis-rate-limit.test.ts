@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 
-process.env.JWT_SECRET ??= 'integration-test-secret-with-at-least-32-bytes';
+import { jwks } from '../test/tokens.js';
+process.env.JWT_JWKS = jwks;
 
 const { buildServer } = await import('../src/server.js');
 const servers: FastifyInstance[] = [];
