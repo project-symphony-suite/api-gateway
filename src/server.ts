@@ -1,3 +1,4 @@
+import { isRecord, loadKeys, profileStatus } from './access.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
@@ -22,12 +23,9 @@ function normalizeRegistration(body: unknown): void {
 const port = Number(process.env.PORT ?? '8080');
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error('PORT must be 1..65535');
-const jwtSecret = process.env.JWT_SECRET;
-if (!jwtSecret || jwtSecret.length < 32)
-  throw new Error('JWT_SECRET must contain at least 32 characters');
+const keys = loadKeys(process.env.JWT_JWKS);
 const identityUrl =
   process.env.IDENTITY_SERVICE_URL ?? 'http://identity-service:8080';
-const signingSecret = jwtSecret;
 
 export interface ServerOptions {
   redisUrl?: string;
@@ -65,7 +63,27 @@ export async function buildServer(
   app.addHook('onRequest', async (request, reply) => {
     reply.header('X-Request-ID', request.id);
   });
-  app.register(jwt, { secret: signingSecret });
+  app.register(jwt, {
+    decode: { complete: true },
+    secret: {
+      public: (_request, decoded, done) => {
+        const header: unknown =
+          'header' in decoded ? decoded.header : undefined;
+        const kid = isRecord(header) ? header.kid : undefined;
+        const key = typeof kid === 'string' ? keys.get(kid) : undefined;
+        if (!key) {
+          done(new Error('unknown key'), undefined);
+          return;
+        }
+        done(null, key);
+      },
+    },
+    verify: {
+      algorithms: ['ES256'],
+      allowedIss: 'identity-service',
+      allowedAud: 'symphony-api',
+    },
+  });
   app.register(rateLimit, {
     max: rateLimitMax,
     timeWindow: options.rateLimitTimeWindow ?? '1 minute',
@@ -162,7 +180,14 @@ export async function buildServer(
     {
       preHandler: async (request, reply) => {
         try {
-          await request.jwtVerify();
+          if (!request.headers.authorization?.startsWith('Bearer '))
+            return await reply.code(401).send({ error: 'unauthorized' });
+          const claims = await request.jwtVerify<Record<string, unknown>>();
+          const status = profileStatus(claims);
+          if (status !== 200)
+            return await reply
+              .code(status)
+              .send({ error: status === 401 ? 'unauthorized' : 'forbidden' });
         } catch {
           return reply.code(401).send({ error: 'unauthorized' });
         }

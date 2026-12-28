@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-process.env.JWT_SECRET ??= 'gateway-test-secret-with-at-least-32-bytes';
+import { jwks, bearer } from './tokens.js';
+process.env.JWT_JWKS = jwks;
 const { buildServer } = await import('../src/server.js');
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -40,7 +41,7 @@ it('maps identity timeouts and invalid JSON to controlled errors', async () => {
   vi.stubGlobal('fetch', upstream);
   try {
     const headers = {
-      authorization: 'Bearer ' + app.jwt.sign({ sub: 'user' }),
+      authorization: bearer(),
     };
     for (let i = 0; i < 2; i++) {
       const failure = await app.inject({ url: '/v1/users/me', headers });
@@ -70,7 +71,7 @@ it('maps identity timeouts and invalid JSON to controlled errors', async () => {
 
 it.each([
   ['PORT', '0'],
-  ['JWT_SECRET', 'short'],
+  ['JWT_JWKS', 'short'],
 ])('rejects invalid %s at startup', async (key, value) => {
   vi.resetModules();
   vi.stubEnv(key, value);
@@ -177,6 +178,42 @@ it('enforces the Identity registration policy before forwarding', async () => {
       await check(email, char, char.repeat(11), false);
       await check(email, char, char.repeat(129), false);
     }
+  } finally {
+    await app.close();
+  }
+});
+
+it('rejects invalid access tokens before proxying', async () => {
+  const app = await buildServer({ rateLimitMax: 100 });
+  const upstream = vi.fn();
+  vi.stubGlobal('fetch', upstream);
+  try {
+    for (const authorization of [
+      bearer({ iss: 'other' }),
+      bearer({ aud: 'other' }),
+      bearer({ exp: 1 }),
+      bearer({ iat: undefined }),
+      bearer({ exp: undefined }),
+      bearer({ iat: Date.now() }),
+      bearer({ exp: Date.now() }),
+      bearer({ sub: 'bad' }),
+      bearer({ nbf: Date.now() }),
+      bearer({}, 'unknown'),
+    ]) {
+      expect(
+        (await app.inject({ url: '/v1/users/me', headers: { authorization } }))
+          .statusCode,
+      ).toBe(401);
+    }
+    expect(
+      (
+        await app.inject({
+          url: '/v1/users/me',
+          headers: { authorization: bearer({ role: 'admin' }) },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(upstream).not.toHaveBeenCalled();
   } finally {
     await app.close();
   }
