@@ -198,6 +198,8 @@ it('rejects invalid access tokens before proxying', async () => {
       bearer({ exp: Date.now() }),
       bearer({ sub: 'bad' }),
       bearer({ nbf: Date.now() }),
+      bearer({ nbf: null }),
+      bearer({ nbf: 1.5 }),
       bearer({}, 'unknown'),
     ]) {
       expect(

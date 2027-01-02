@@ -1,5 +1,12 @@
 import { createPublicKey } from 'node:crypto';
 
+const maxAccessLifetimeSeconds = 15 * 60;
+const userIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function isTimestamp(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value);
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -15,7 +22,8 @@ export function loadKeys(raw: string | undefined): Map<string, string> {
     )
       throw Error();
     const keys = new Map<string, string>();
-    for (const entry of data.keys as unknown[]) {
+    const entries: unknown[] = data.keys;
+    for (const entry of entries) {
       if (!isRecord(entry)) throw Error();
       const { kid, kty, crv, x, y, d, alg, use } = entry;
       if (
@@ -49,19 +57,16 @@ export function profileStatus(
     iss !== 'identity-service' ||
     aud !== 'symphony-api' ||
     typeof sub !== 'string' ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(sub)
+    !userIdPattern.test(sub)
   )
     return 401;
   if (
-    typeof iat !== 'number' ||
-    typeof exp !== 'number' ||
-    !Number.isSafeInteger(iat) ||
-    !Number.isSafeInteger(exp) ||
+    !isTimestamp(iat) ||
+    !isTimestamp(exp) ||
     iat > now ||
     exp <= now ||
-    exp - iat > 900 ||
-    (nbf !== undefined &&
-      (typeof nbf !== 'number' || !Number.isSafeInteger(nbf) || nbf > now))
+    exp - iat > maxAccessLifetimeSeconds ||
+    (nbf !== undefined && (!isTimestamp(nbf) || nbf > now))
   )
     return 401;
   return role === 'driver' || role === 'guest' ? 200 : 403;
