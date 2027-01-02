@@ -46,3 +46,7 @@ single dots between atoms. It is limited to 64 characters. Each domain label
 allows 1–63 letters, digits or interior hyphens. The full address is limited
 to 254 characters. Identity lowercases the entire validated address for storage.
 Quoted addresses, display names and internationalized mailbox text are unsupported.
+
+## Protected domain routing
+
+Configure trusted origins with `BOOKING_SERVICE_URL`, `MATCHING_SERVICE_URL`, `PAYMENT_SERVICE_URL` and `LOCATION_SERVICE_URL` only after the destination enforces its own access policy. Leaving an origin unset keeps those routes disabled. The gateway forwards bearer credentials and booking creation idempotency keys only to the configured destinations. Redirects are disabled. Payment intent creation, location lookups and internal writers have no public proxy routes.

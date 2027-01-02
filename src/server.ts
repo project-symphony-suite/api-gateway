@@ -1,3 +1,4 @@
+import { registerDomainRoutes } from './domain.js';
 import { isRecord, loadKeys, profileStatus } from './access.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import jwt from '@fastify/jwt';
@@ -206,6 +207,7 @@ export async function buildServer(
     },
   );
 
+  registerDomainRoutes(app);
   app.setErrorHandler((error, _request, reply) => {
     if (
       error instanceof Error &&
